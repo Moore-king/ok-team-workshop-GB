@@ -1,0 +1,42 @@
+# ok-team-workshop-GB
+
+OK-WW / OKWW-GB 的**队伍工坊插件**（社区配队浏览 / 一键导入 / 角色代码编辑 / 内置与导入切换）。
+本仓库是 [Ryshcyn/ok-team-workshop](https://github.com/Ryshcyn/ok-team-workshop) 的延续分支，
+针对 OKWW-GB 与数据源现状做了合并改造。
+
+## 与上游的差别：数据源并集
+
+原插件只读旧 ok-ww 配队仓库的社区快照（2026-11-08 后停更）。本分支改为**多源并集**：
+
+| 优先级 | 数据源 | 状态 | 规模（2026-12-13 实测） |
+|---|---|---|---|
+| 主源 | [wk321425/coco-ww-char-code](https://github.com/wk321425/coco-ww-char-code) | **持续更新**（coco-ww 官方工坊数据源，GitHub Actions 随 PR 自动重建） | 51 队 / 72 码 |
+| 备源 | [derek3411888/ok-ww-char-code](https://github.com/derek3411888/ok-ww-char-code) | 社区快照 | 54 队 / 82 码 |
+| 备源 | [yamadafz/ok-ww-char-code](https://github.com/yamadafz/ok-ww-char-code) | 社区快照 | 同上（另一镜像） |
+
+两源格式完全一致（同 CI 产物），按队伍 slug、代码文件名做**并集合并**：coco 的
+新队伍实时进得来，快照里 4 个 coco 没有的队伍也不会丢。主源失败自动用备源，
+全部失败才报错。中国加速沿用 ghfast / gh-proxy / jsDelivr 候选展开。
+
+## 安装（OK-WW / OKWW-GB v3.8.4+）
+
+1. 到 [Releases](https://github.com/Moore-king/ok-team-workshop-GB/releases) 下载最新的
+   `ok-team-workshop-<版本>.zip`；
+2. **完全退出** OK-WW / OKWW-GB；
+3. 解压到安装目录 `data\apps\ok-ww\working\ok_import\`（升级覆盖前建议备份旧目录）；
+4. 确认目录结构为 `ok_import\ok_team_workshop\manifest.json`；
+5. 启动程序，左侧出现「队伍工坊」即成功。后续点插件内「更新插件」即可升级
+   （本仓库的 Release 就是更新源）。
+
+> OKWW-GB 的发行包已内置本插件，无需手动安装。
+
+## 安全提醒
+
+配队本质是 Python 代码：导入前在预览里检查内容，只导入信任的来源。导入的队伍与
+代码数据保存在主程序配置目录，更新/卸载插件不会清除。
+
+## 许可证
+
+[AGPL-3.0](LICENSE.txt)。`WorkshopTab.py` 衍生自 ok-oldking/ok-wuthering-waves 的
+`CharacterCodeTab.py`（经 Ryshcyn/ok-team-workshop），合并改造的说明见 NOTICE.md。
+社区配队内容由各自作者维护。
