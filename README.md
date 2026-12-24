@@ -41,3 +41,10 @@ OK-WW / OKWW-GB 的**队伍工坊插件**（社区配队浏览 / 一键导入 / 
 [AGPL-3.0](LICENSE.txt)。`WorkshopTab.py` 衍生自 ok-oldking/ok-wuthering-waves 的
 `CharacterCodeTab.py`（经 Ryshcyn/ok-team-workshop），合并改造的说明见 NOTICE.md。
 社区配队内容由各自作者维护。
+
+## 与 OKWW-GB / ok_coco_battle 的配合
+
+- 队伍数据目录与 ok_coco_battle 插件共用（`configs/custom_teams*`）：工坊负责浏览/导入导出/
+  编辑/切换内置导入代码；ok_coco_battle 的深塔/矩阵/海墟打本会读取同一份队伍代码。
+- 两边加载器对 `src` / `coco_src` 导入写法、内置代码副本摘要的识别已对齐；工坊切换代码模式
+  时会清理过期的 `builtin_copies`，不会让另一侧误判为自定义代码。
