@@ -8,15 +8,16 @@ OK-WW / OKWW-GB 的**队伍工坊插件**（社区配队浏览 / 一键导入 / 
 
 原插件只读旧 ok-ww 配队仓库的社区快照（2026-11-08 后停更）。本分支改为**多源并集**：
 
-| 优先级 | 数据源 | 状态 | 规模（2026-12-13 实测） |
+| 优先级 | 数据源 | 状态 | 规模（2026-12-24 实测） |
 |---|---|---|---|
-| 主源 | [wk321425/coco-ww-char-code](https://github.com/wk321425/coco-ww-char-code) | **持续更新**（coco-ww 官方工坊数据源，GitHub Actions 随 PR 自动重建） | 51 队 / 72 码 |
+| 主源 | [wk321425/coco-ww-char-code](https://github.com/wk321425/coco-ww-char-code) | **持续更新**（coco-ww 官方工坊数据源，GitHub Actions 随 PR 自动重建） | 56 队 / 80 码 |
 | 备源 | [derek3411888/ok-ww-char-code](https://github.com/derek3411888/ok-ww-char-code) | 社区快照 | 54 队 / 82 码 |
 | 备源 | [yamadafz/ok-ww-char-code](https://github.com/yamadafz/ok-ww-char-code) | 社区快照 | 同上（另一镜像） |
 
 两源格式完全一致（同 CI 产物），按队伍 slug、代码文件名做**并集合并**：coco 的
 新队伍实时进得来，快照里 4 个 coco 没有的队伍也不会丢。主源失败自动用备源，
-全部失败才报错。中国加速沿用 ghfast / gh-proxy / jsDelivr 候选展开。
+全部失败才报错。数据在打开工坊时实时拉取（本地缓存 12 小时），上游新增队伍/配队会自动出现。
+中国加速沿用 ghfast / gh-proxy / jsDelivr 候选展开。
 
 ## 安装（OK-WW / OKWW-GB v3.8.4+）
 
@@ -25,8 +26,8 @@ OK-WW / OKWW-GB 的**队伍工坊插件**（社区配队浏览 / 一键导入 / 
 2. **完全退出** OK-WW / OKWW-GB；
 3. 解压到安装目录 `data\apps\ok-ww\working\ok_import\`（升级覆盖前建议备份旧目录）；
 4. 确认目录结构为 `ok_import\ok_team_workshop\manifest.json`；
-5. 启动程序，左侧出现「队伍工坊」即成功。后续点插件内「更新插件」即可升级
-   （本仓库的 Release 就是更新源）。
+5. 启动程序，左侧出现「队伍工坊」即成功。OKWW-GB 发行包已内置本插件并随整包更新；
+   独立安装的用户从本仓库 Releases 下载新版 zip 覆盖即可。
 
 > OKWW-GB 的发行包已内置本插件，无需手动安装。
 
