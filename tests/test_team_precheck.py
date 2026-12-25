@@ -94,5 +94,99 @@ class TeamCodePrecheckTest(unittest.TestCase):
         self.assertEqual(result["status"], "ok")
 
 
+    def test_undefined_self_attribute_is_reported(self):
+        code = ("from src.char.BaseChar import BaseChar\n\n\n"
+                "class Anna(BaseChar):\n"
+                "    def do_perform(self):\n"
+                "        self.ember_ready()\n")
+        result = self.precheck.check_codes({"Anna": code}, ["Anna"])
+        self.assertEqual(result["status"], "issues")
+        self.assertEqual(result["issues"][0][0], "Anna")
+        message = result["issues"][0][1]
+        self.assertIn("静态检查", message)
+        self.assertIn("self.ember_ready", message)
+        self.assertIn("第 6 行", message)
+
+    def test_defined_self_attributes_and_base_helpers_pass(self):
+        code = ("from src.char.BaseChar import BaseChar\n\n\n"
+                "class Anna(BaseChar):\n"
+                "    LIMIT = 3\n"
+                "    def __init__(self, *args, **kwargs):\n"
+                "        super().__init__(*args, **kwargs)\n"
+                "        self.counter = 0\n"
+                "    def handle(self):\n"
+                "        return self.counter\n"
+                "    def do_perform(self):\n"
+                "        self.counter = self.LIMIT\n"
+                "        self.task.next_frame()\n"
+                "        self.click_resonance()\n"
+                "        value = self.handle()\n"
+                "        return value\n")
+        result = self.precheck.check_codes({"Anna": code}, ["Anna"])
+        self.assertEqual(result["status"], "ok", result["issues"])
+
+    def test_dynamic_attributes_are_not_flagged(self):
+        code = ("from src.char.BaseChar import BaseChar\n\n\n"
+                "class Anna(BaseChar):\n"
+                "    def do_perform(self):\n"
+                "        setattr(self, 'late_attr', 1)\n"
+                "        self.__dict__['other_attr'] = 2\n"
+                "        self.__dict__.update({'third_attr': 3})\n"
+                "        return self.late_attr + self.other_attr + self.third_attr\n")
+        result = self.precheck.check_codes({"Anna": code}, ["Anna"])
+        self.assertEqual(result["status"], "ok", result["issues"])
+
+    def test_class_with_getattr_skips_static_check(self):
+        code = ("from src.char.BaseChar import BaseChar\n\n\n"
+                "class Anna(BaseChar):\n"
+                "    def __getattr__(self, name):\n"
+                "        raise AttributeError(name)\n"
+                "    def do_perform(self):\n"
+                "        return self.whatever\n")
+        result = self.precheck.check_codes({"Anna": code}, ["Anna"])
+        self.assertEqual(result["status"], "ok", result["issues"])
+
+    def test_missing_helper_in_custom_class_is_reported(self):
+        code = ("from src.char.BaseChar import BaseChar\n\n\n"
+                "class Anna(BaseChar):\n"
+                "    def do_perform(self):\n"
+                "        self._no_such_helper()\n")
+        result = self.precheck.check_codes({"Anna": code}, ["Anna"])
+        self.assertEqual(result["status"], "issues")
+        self.assertIn("self._no_such_helper", result["issues"][0][1])
+
+    def test_property_and_base_instance_attributes_pass(self):
+        code = ("from src.char.BaseChar import BaseChar\n\n\n"
+                "class Anna(BaseChar):\n"
+                "    @property\n"
+                "    def ready(self):\n"
+                "        return bool(self.task)\n"
+                "    def do_perform(self):\n"
+                "        if self.ready:\n"
+                "            self.sleep(0.1)\n")
+        result = self.precheck.check_codes({"Anna": code}, ["Anna"])
+        self.assertEqual(result["status"], "ok", result["issues"])
+
+    def test_static_issues_deduplicated_by_attribute(self):
+        code = ("from src.char.BaseChar import BaseChar\n\n\n"
+                "class Anna(BaseChar):\n"
+                "    def do_perform(self):\n"
+                "        self.missing_one()\n"
+                "        self.missing_one()\n"
+                "        self.missing_two()\n")
+        result = self.precheck.check_codes({"Anna": code}, ["Anna"])
+        messages = [message for _, message in result["issues"]]
+        self.assertEqual(len(messages), 2)
+        self.assertEqual(sum("self.missing_one" in m for m in messages), 1)
+        self.assertEqual(sum("self.missing_two" in m for m in messages), 1)
+
+    def test_static_check_failure_does_not_block_import(self):
+        with mock.patch.object(self.precheck, "static_self_attribute_issues", side_effect=RuntimeError("boom")):
+            result = self.precheck.check_codes({"Anna": GOOD_ANNA}, ["Anna"])
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["issues"], [])
+        self.assertIn("boom", result.get("static_error", ""))
+
+
 if __name__ == "__main__":
     unittest.main()
