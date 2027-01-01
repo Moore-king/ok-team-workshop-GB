@@ -374,5 +374,131 @@ class Coco418Test(unittest.TestCase):
                                  type(dialog).__name__)
 
 
+    def test_team_list_rows_grouped_by_main_c_with_avatars(self):
+        from PySide6.QtCore import Qt
+        WT = self.WT
+        loader = self.loader
+        team_a = loader.normalize_team(("Aemeath", "Linnai", "Mornye"))
+        team_b = loader.normalize_team(("Aemeath", "ShoreKeeper", "Verina"))
+        team_c = loader.normalize_team(("Augusta", "Baizhi", "Verina"))
+        for team in (team_a, team_b, team_c):
+            loader.create_custom_team(team)
+            self.addCleanup(self.variants.forget_active, team)
+            self.addCleanup(loader.delete_custom_team, team)
+        # 给 Augusta 队配轮椅定位+矩阵场景（搜定位/场景用）
+        details = self.details.clean_details({
+            "scenes": ["matrix"], "style": "wheelchair", "any_slot": True,
+            "members": [
+                {"char": "Augusta", "chain": 0, "weapon": "any", "refine": 1},
+                {"char": "Baizhi", "chain": 0, "weapon": "any", "refine": 1},
+                {"char": "Verina", "chain": 0, "weapon": "any", "refine": 1},
+            ],
+            "notes": "测试",
+        }, team_c, need_style=True)
+        manifest = loader.read_team_manifest(team_c)
+        manifest["details"] = details
+        loader.write_team_manifest(team_c, manifest)
+        # 主C排列: Aemeath / Augusta 是主C; 同主C的队挨在一起, Augusta 队另起一组
+        self.assertEqual(WT.team_display_order(team_a, team_a)[0], "Aemeath")
+        self.assertEqual(WT.team_display_order(team_c, team_c)[0], "Augusta")
+        tab = WT.CharacterCodeTab()
+        self.addCleanup(tab.deleteLater)
+        tab.resize(1000, 640)
+        tab.show()
+        self.app.processEvents()
+        tab._refresh_team_list()
+        self.app.processEvents()
+        items = [tab.team_list.item(i) for i in range(tab.team_list.count())]
+        by_team = {tuple(item.data(Qt.UserRole)): row for row, item in enumerate(items)}
+        # 我们建的三队都在, 同主C的两队相邻、另一主C的队在自己组的开头
+        rows = [by_team[team_a], by_team[team_b], by_team[team_c]]
+        self.assertLess(rows[0], rows[1])
+        self.assertLess(rows[1], rows[2])
+        self.assertEqual(items[rows[1]].data(WT.TEAM_ORDER_ROLE)[0], "Aemeath")
+        self.assertEqual(items[rows[2]].data(WT.TEAM_ORDER_ROLE)[0], "Augusta")
+        # 所有行都按主C分组排: 每行三个名字; 换主C的那一行上面才有分隔线
+        previous_main = None
+        for item in items:
+            order = item.data(WT.TEAM_ORDER_ROLE)
+            names = item.data(WT.TEAM_NAMES_ROLE)
+            self.assertEqual(len(order), 3)
+            self.assertEqual(len(names), 3)
+            self.assertEqual(bool(item.data(WT.TEAM_GROUP_START_ROLE)), previous_main not in (None, order[0]))
+            previous_main = order[0]
+        # 委托能把行画出来(圆点+三个头像+名字; 头像缺图也不崩)
+        pixmap = tab.team_list.grab()
+        self.assertFalse(pixmap.isNull())
+
+        # 搜索框: 空格/逗号分多个词都要命中; 定位/场景中英文都能搜
+        def visible_teams():
+            return [tuple(tab.team_list.item(i).data(Qt.UserRole)) for i in range(tab.team_list.count())
+                    if not tab.team_list.item(i).isHidden()]
+
+        def visible_group_starts_valid():
+            previous = None
+            for i in range(tab.team_list.count()):
+                item = tab.team_list.item(i)
+                if item.isHidden():
+                    continue
+                order = item.data(WT.TEAM_ORDER_ROLE)
+                if bool(item.data(WT.TEAM_GROUP_START_ROLE)) != (previous not in (None, order[0])):
+                    return False
+                previous = order[0]
+            return True
+
+        tab.team_search_edit.setText("aemeath")
+        shown = visible_teams()
+        self.assertIn(team_a, shown)
+        self.assertIn(team_b, shown)
+        self.assertNotIn(team_c, shown)
+        self.assertTrue(all("Aemeath" in team for team in shown))
+        self.assertTrue(visible_group_starts_valid())
+        tab.team_search_edit.setText("aemeath verina")
+        self.assertEqual(visible_teams(), [team_b])
+        self.assertTrue(visible_group_starts_valid())
+        tab.team_search_edit.setText("augusta")
+        self.assertEqual(visible_teams(), [team_c])
+        tab.team_search_edit.setText("wheelchair augusta")
+        self.assertEqual(visible_teams(), [team_c])
+        tab.team_search_edit.setText("轮椅 矩阵 augusta")
+        self.assertEqual(visible_teams(), [team_c])
+        tab.team_search_edit.setText("")
+        self.assertIn(team_a, visible_teams())
+        self.assertIn(team_c, visible_teams())
+
+    def test_workshop_table_shows_team_icons_and_detail_cards(self):
+        team = ("Anna", "Linnai", "Mornye")
+        notes = "第一行介绍\n" + "说明" * 30
+        details = self.details.clean_details({
+            "scenes": ["matrix"], "style": "advanced", "any_slot": True,
+            "members": [
+                {"char": "Anna", "chain": 2, "weapon": "signature", "refine": 1, "er": 260},
+                {"char": "Linnai", "chain": 0, "weapon": "signature", "refine": 1, "er": 130},
+                {"char": "Mornye", "chain": 6, "weapon": "signature", "refine": 1, "er": 125},
+            ],
+            "notes": notes,
+        }, team, need_style=True)
+        description = self.details.compose_description(details, lambda text: text, lambda member: member["char"])
+        code = {"name": "T", "description": description, "author": "a", "version": "1.0.0",
+                "members": list(team), "team": "Anna, Linnai, Mornye", "details": details}
+        parent = self._parent()
+        dialog = self.WT.WorkshopDialog([code], parent=parent)
+        self.addCleanup(dialog.deleteLater)
+        icon = dialog.table.item(0, 0).icon()
+        self.assertFalse(icon.isNull())
+        self.assertIsNotNone(dialog.table.item(0, 1).text())
+        # 悬停: 有配置的条目显示配置卡片(含场景/共效/说明)
+        tip = dialog.table.item(0, 0).toolTip()
+        self.assertIn("<table", tip)
+        self.assertIn("Scene", tip)
+        self.assertIn("ER ", tip)
+        self.assertIn("说明", tip)
+        # 没有配置的旧条目: 悬停仍是原文
+        old = {"name": "Old", "description": "旧说明文字", "author": "b", "version": "1.0.0",
+               "members": list(team), "team": "Anna, Linnai, Mornye"}
+        dialog2 = self.WT.WorkshopDialog([old], parent=parent)
+        self.addCleanup(dialog2.deleteLater)
+        self.assertEqual(dialog2.table.item(0, 0).toolTip(), "旧说明文字")
+
 if __name__ == "__main__":
     unittest.main()
