@@ -4,7 +4,7 @@
 > `src/gui/CharacterCodeTab.py`（2678 行）、`src/char/TeamDetails.py`、`src/char/CustomCharLoader.py`、
 > `src/char/TeamVariants.py`、`src/char/builtin_code_history.json`、`src/combat/MacroKit.py`、
 > `src/gui/team_details_i18n.py`、`src/char/Workshop.py`。
-> **本插件版本**：**v1.4.0**（rev6 / 2027-01-02，待审核）。
+> **本插件版本**：**v1.4.0**（rev6 / 2027-01-02；维护者 2027-01-02 审核通过并发布，GitHub Release v1.4.0）。
 > **配套文档**：本仓 `README.md` / `CHANGELOG.md` / `NOTICE.md`、`OKWW-GB/docs/OKWWGB-vs-upstream.md`
 > （宿主相对 ok-ww）、`ok_coco_battle/docs/适配改动总账.md`（插件相对 coco-ww）、
 > `OKWW-GB/docs/OKWWGB-vs-upstream.md` 与 `开发者工作流程.md` §15（三方交互）。
