@@ -10,7 +10,7 @@ OK-WW / OKWW-GB 的**队伍工坊插件**（社区配队浏览 / 一键导入 / 
 
 | 优先级 | 数据源 | 状态 | 规模（2026-12-24 实测） |
 |---|---|---|---|
-| 主源 | [wk321425/coco-ww-char-code](https://github.com/wk321425/coco-ww-char-code) | **持续更新**（coco-ww 官方工坊数据源，GitHub Actions 随 PR 自动重建） | 56 队 / 80 码 |
+| 主源 | [wk321425/coco-ww-char-code](https://github.com/wk321425/coco-ww-char-code) | **持续更新**（coco-ww 官方工坊数据源，GitHub Actions 随 PR 自动重建） | 60 队 / 91 码（2027-01-01 实测，含定位/场景/配置） |
 | 备源 | [derek3411888/ok-ww-char-code](https://github.com/derek3411888/ok-ww-char-code) | 社区快照 | 54 队 / 82 码 |
 | 备源 | [yamadafz/ok-ww-char-code](https://github.com/yamadafz/ok-ww-char-code) | 社区快照 | 同上（另一镜像） |
 
@@ -60,3 +60,10 @@ OK-WW / OKWW-GB 的**队伍工坊插件**（社区配队浏览 / 一键导入 / 
 - **v1.3.1 起「队伍创意工坊」弹窗按设计宽度显示（1100 宽六列表格）**：修复弹窗被宿主动画/布局逻辑
   压回默认 440 宽、只剩 队伍/描述/作者 三列可见并出现横向滚动条的问题；导出/导入/队伍信息/配置详情
   弹窗同步保留各自宽度。
+- **v1.4.0 起对齐 coco-ww v4.0.18 队伍数据模型**：内置加载器/`TeamDetails`/`TeamVariants`/`MacroKit`
+  与上游同源（`vendor/`，宿主没有的模块由 `TeamCodeCompat` 装成 `src.char.*`）。工坊与 `ok_coco_battle`
+  共用同一份 `configs/custom_teams` 与 `configs/custom_team_variants`（存档库）：
+  - 导入把原代码先收进存档（可在编辑区上方「存档」下拉换回），删队清生效标记；
+  - 导出可填队伍配置（场景/定位/三张角色卡/共效），写 `team.json` 的 `details` 并自动拼说明，
+    与 coco-ww v4.0.18 代码页/自动矩阵的「定位选轴」同一格式；本队已有配置时预填；
+  - 工坊列表新增「定位」列并显示场景，搜索支持定位/场景；详情/导入/队伍信息显示配置卡片。

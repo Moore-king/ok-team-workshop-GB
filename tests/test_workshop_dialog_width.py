@@ -4,6 +4,8 @@
 重设面板宽度；WorkshopDialog 之前只调 panel.setFixedWidth(1100)，被 _fit 重置回默认 440，
 六列表格只剩三列可见带横向滚动条。修复：宽度经 Dialog.__init__(width=...) 传入。
 
+v1.4.0：工坊列表加「定位」列（coco-ww v4.0.18 风格），6 列变 7 列，宽度断言同步改 7。
+
 跑法（QT_QPA_PLATFORM=offscreen，PYTHONPATH 指向宿主 working + ok_coco_battle 插件）：
     cd OKWW-GB/ok-ww/data/apps/ok-ww/working
     PYTHONPATH="<...>/ok_coco_battle;<...>/ok-team-workshop-GB/tests;<working>" \
@@ -58,7 +60,7 @@ class WorkshopDialogWidthTest(unittest.TestCase):
         dialog = self._dialog(self.WT.WorkshopDialog(codes, parent=self._parent()))
         dialog._fit()   # open() 先做的事：修复前这里会把面板宽度重置回 440
         self.assertEqual(dialog.panel.width(), 1100)
-        self.assertEqual(dialog.table.columnCount(), 6)
+        self.assertEqual(dialog.table.columnCount(), 7)
         dialog.open()
         self.assertEqual(dialog.panel.width(), 1100)
         self.assertGreaterEqual(dialog.panel.height(), 560)

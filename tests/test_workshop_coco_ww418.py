@@ -1,0 +1,244 @@
+"""工坊 v1.4.0：对齐 coco-ww v4.0.18 队伍数据模型（tests/ 不进插件包）。
+
+覆盖：
+- 内置的加载器/TeamDetails/TeamVariants 与 coco-ww v4.0.18 同 API（details、存档库、共享模块内联/折叠）；
+- 导出带 details（场景/定位/成员卡）→ manifest.details + 自动拼 description；切代码模式不丢 details；
+- from src.combat.MacroKit import 的代码导出时内联、导入时收回（vendor/MacroKit.py 与上游逐字一致）；
+- 导入走存档语义（旧代码进 custom_team_variants）、切换存档、删除非生效存档、删队 forget_active；
+- 导出对话框收集队伍配置并校验；工坊列表显示「定位」列（7 列）。
+
+跑法（同其它工坊测试）：
+    cd OKWW-GB/ok-ww/data/apps/ok-ww/working
+    PYTHONPATH="<...>/ok_coco_battle;<...>/ok-team-workshop-GB/tests;<working>" \
+        QT_QPA_PLATFORM=offscreen <python> -m unittest test_workshop_coco_ww418
+"""
+import importlib.util
+import inspect
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load_workshop_tab():
+    path = ROOT / "ok_team_workshop" / "WorkshopTab.py"
+    spec = importlib.util.spec_from_file_location("ok_team_workshop_WorkshopTab_418", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _code_for(class_name, tag):
+    return (
+        "from src.char.BaseChar import BaseChar\n\n\n"
+        f"class {class_name}(BaseChar):\n"
+        f"    \"\"\"variant {tag}\"\"\"\n"
+        "    pass\n"
+    )
+
+
+class Coco418Test(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        from PySide6.QtWidgets import QApplication
+        cls.app = QApplication.instance() or QApplication([])
+        from ok.util.config import Config
+        cls.Config = Config
+        cls._old_folder = Config.config_folder
+        cls.tmp = tempfile.mkdtemp(prefix="workshop418_")
+        Config.config_folder = cls.tmp
+        cls.WT = _load_workshop_tab()
+        cls.loader = sys.modules["src.char.CustomCharLoader"]
+        cls.details = sys.modules["src.char.TeamDetails"]
+        cls.variants = sys.modules["src.char.TeamVariants"]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.Config.config_folder = cls._old_folder
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def _parent(self):
+        from PySide6.QtWidgets import QWidget
+        parent = QWidget()
+        parent.resize(1920, 1080)
+        parent.show()
+        self.addCleanup(parent.deleteLater)
+        return parent
+
+    def _make_archive(self, folder, team, tag, details=None):
+        """照 coco-ww 导出的样式造一份 zip（team.json + 三个 .py）并返回路径。"""
+        folder = Path(folder)
+        folder.mkdir(parents=True, exist_ok=True)
+        english = sorted((self.loader.get_english_char_name(name) for name in team), key=str.casefold)
+        manifest = {
+            "name": f"team_{tag}",
+            "description": f"variant {tag} description",
+            "author": "tester",
+            "version": "1.0.0",
+            "team": ", ".join(english),
+        }
+        if details is not None:
+            manifest["details"] = details
+        path = folder / f"{tag}.zip"
+        with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("team.json", json.dumps(manifest, ensure_ascii=False, indent=2))
+            for name in team:
+                archive.writestr(f"{name}.py", _code_for(name, tag))
+        return path
+
+    def test_vendored_modules_match_coco_ww_418(self):
+        for name in ("inline_shared_modules", "collapse_shared_modules", "axis_switched_off",
+                     "read_folder_char_code", "team_runs_custom_code", "export_custom_team"):
+            self.assertTrue(hasattr(self.loader, name), name)
+        self.assertIn("details", inspect.signature(self.loader.export_custom_team).parameters)
+        self.assertEqual(self.details.STYLES, ("coco", "advanced", "wheelchair", "wastes_upper"))
+        for name in ("import_archive_as_active", "activate_variant", "delete_variant",
+                     "forget_active", "list_variants", "stash_current"):
+            self.assertTrue(hasattr(self.variants, name), name)
+        self.assertIs(sys.modules["src.char.CustomCharLoader"], self.loader)
+
+    def test_export_with_details_and_mode_switch_keeps_details(self):
+        team = self.loader.normalize_team(("Anna", "Linnai", "Mornye"))
+        folder = self.loader.create_custom_team(team)
+        raw = {
+            "scenes": ["matrix", "tower"], "style": "wheelchair", "any_slot": True,
+            "members": [
+                {"char": "Anna", "chain": 0, "weapon": "any", "refine": 5, "weapon_name": "", "er": None},
+                {"char": "Linnai", "chain": 2, "weapon": "signature", "refine": 1, "weapon_name": "", "er": 130},
+                {"char": "Mornye", "chain": 0, "weapon": "other", "refine": 5, "weapon_name": "奇幻变奏", "er": None},
+            ],
+            "notes": "第一行介绍\n实测备注",
+        }
+        details = self.details.clean_details(raw, team, need_style=True)
+        description = self.details.compose_description(details, lambda text: text, lambda member: member["char"])
+        self.assertIn("Rotation type: Easy", description)
+        archive = self.loader.export_custom_team(
+            team, Path(self.tmp) / "export", "My_Team", description, "tester", "1.0.0", details=details)
+        with zipfile.ZipFile(archive) as zf:
+            manifest = json.loads(zf.read("team.json").decode("utf-8"))
+        self.assertEqual(manifest["details"]["style"], "wheelchair")
+        self.assertEqual(self.details.code_style(manifest), "wheelchair")
+        info = self.loader.inspect_team_archive(archive)
+        self.assertEqual(self.details.read_details(info["manifest"])["members"][2]["weapon_name"], "奇幻变奏")
+        # 导入过的队伍 team.json 里存着 details；切内置/导入不改 team.json 里别的键（details 还在）
+        local = self.loader.read_team_manifest(team)
+        local["details"] = details
+        self.loader.write_team_manifest(team, local)
+        self.loader.set_team_code_mode(team, self.loader.TEAM_CODE_MODE_BUILTIN)
+        kept = self.loader.read_team_manifest(team)
+        self.assertEqual((kept.get("details") or {}).get("style"), "wheelchair")
+        self.assertTrue(folder.is_dir())
+
+    def test_shared_macrokit_inline_and_collapse(self):
+        team = self.loader.normalize_team(("Baizhi", "Verina", "ShoreKeeper"))
+        folder = self.loader.create_custom_team(team)
+        template = (
+            "from src.char.BaseChar import BaseChar\n"
+            "from src.combat.MacroKit import MacroKit\n\n\n"
+            "class {name}(MacroKit, BaseChar):\n    pass\n"
+        )
+        for name in team:
+            (folder / f"{name}.py").write_text(template.format(name=name), encoding="utf-8")
+        archive = self.loader.export_custom_team(
+            team, Path(self.tmp) / "export_macro", "Macro_Team", "macro team", "tester", "1.0.0")
+        with zipfile.ZipFile(archive) as zf:
+            shared = zf.read("Baizhi.py").decode("utf-8")
+        self.assertIn("coco-ww 分享时把", shared)
+        self.assertNotIn("\nfrom src.combat.MacroKit import MacroKit", shared)
+        info = self.loader.inspect_team_archive(archive)
+        restored = info["codes"]["Baizhi"]
+        self.assertIn("from src.combat.MacroKit import MacroKit", restored)
+        self.assertNotIn("coco-ww 分享时把", restored)
+
+    def test_import_stashes_previous_code_and_switches_variants(self):
+        team = self.loader.normalize_team(("Anna", "Baizhi", "Verina"))
+        folder = self.loader.create_custom_team(team)
+        for name in team:
+            (folder / f"{name}.py").write_text(_code_for(name, "A"), encoding="utf-8")
+        archive_b = self._make_archive(Path(self.tmp) / "incoming", team, "B")
+        info_b = self.loader.inspect_team_archive(archive_b)
+        active_id, stashed = self.variants.import_archive_as_active(info_b)
+        self.assertTrue(stashed)
+        self.assertIn("variant B", (folder / "Anna.py").read_text(encoding="utf-8"))
+        variants = self.variants.list_variants(team)
+        self.assertEqual(len(variants), 2)
+        self.assertTrue(variants[0]["active"])
+        self.assertEqual(variants[0]["id"], active_id)
+        stored_id = variants[1]["id"]
+        # 换回原来那份：A 没被覆盖，B 自动收进存档
+        self.variants.activate_variant(team, stored_id)
+        self.assertIn("variant A", (folder / "Anna.py").read_text(encoding="utf-8"))
+        variants = self.variants.list_variants(team)
+        self.assertEqual(variants[0]["id"], stored_id)
+        self.assertEqual({item["id"] for item in variants}, {stored_id, active_id})
+        # 删除非生效存档（B），再删队并 forget_active
+        self.variants.delete_variant(team, active_id)
+        self.assertEqual([item["id"] for item in self.variants.list_variants(team)], [stored_id])
+        self.loader.delete_custom_team(team)
+        self.variants.forget_active(team)
+        state = Path(self.tmp) / "custom_team_variants" / self.loader.get_team_key(team) / "state.json"
+        self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {})
+
+    def test_export_dialog_collects_details(self):
+        team = self.loader.normalize_team(("Anna", "Linnai", "Mornye"))
+        dialog = self.WT.ExportTeamDialog("Team_Anna", team, self._parent())
+        self.addCleanup(dialog.deleteLater)
+        dialog.name_edit.setText("Team_Anna")
+        dialog.author_edit.setText("tester")
+        dialog.version_edit.setText("1.0.0")
+        dialog.description_edit.setPlainText("first line\nnote")
+        dialog.scene_checks["matrix"].setChecked(True)
+        dialog.scene_checks["tower"].setChecked(True)
+        style_index = dialog.style_combo.findData("advanced")
+        self.assertGreaterEqual(style_index, 0)
+        dialog.style_combo.setCurrentIndex(style_index)
+        row2 = dialog.member_rows[1]
+        row2["weapon"].setCurrentIndex(row2["weapon"].findData("signature"))
+        self.assertTrue(row2["refine"].isEnabled())
+        row3 = dialog.member_rows[2]
+        row3["weapon"].setCurrentIndex(row3["weapon"].findData("other"))
+        row3["weapon_name"].setText("奇幻变奏")
+        row3["refine"].setCurrentIndex(4)
+        self.assertTrue(dialog.validate())
+        values = dialog.values()
+        details = values["details"]
+        self.assertEqual(details["style"], "advanced")
+        self.assertEqual(details["scenes"], ["matrix", "tower"])
+        self.assertTrue(details["any_slot"])
+        self.assertEqual(details["members"][2]["weapon_name"], "奇幻变奏")
+        self.assertEqual(details["members"][2]["refine"], 5)
+        self.assertEqual(details["members"][1]["weapon"], "signature")
+        self.assertIn("first line", values["description"])
+        self.assertIn("Rotation type: Advanced", values["description"])
+
+    def test_workshop_dialog_rotation_column(self):
+        team = ["Anna", "Linnai", "Mornye"]
+        code = {
+            "name": "T", "description": "desc line", "author": "a", "version": "1.0.0",
+            "members": team, "team": "Anna, Lynae, Mornye",
+            "style": "wheelchair", "scenes": ["matrix", "tower"],
+        }
+        dialog = self.WT.WorkshopDialog([code], parent=self._parent())
+        self.addCleanup(dialog.deleteLater)
+        self.assertEqual(dialog.table.columnCount(), 7)
+        self.assertEqual(dialog.table.item(0, 1).text(), self.WT.translate_ui("Easy"))
+        self.assertEqual(dialog.table.item(0, 2).text(), "desc line")
+        # 搜索「轮椅」或 wheelchair 都能筛到这份配置
+        dialog.search_edit.setText("wheelchair")
+        self.assertEqual(dialog.table.rowCount(), 1)
+        dialog.search_edit.setText("nothing-like-this")
+        self.assertEqual(dialog.table.rowCount(), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

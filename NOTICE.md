@@ -15,3 +15,8 @@
 衍生链：ok-oldking/ok-wuthering-waves `CharacterCodeTab.py` → Ryshcyn/ok-team-workshop
 （WorkshopTab.py、TeamCodeCompat.py、vendor/CustomCharLoader.py，AGPL-3.0）→ 本仓库。
 数据源仓库（coco-ww-char-code 及各快照）的内容归各自作者所有，不在本仓库内。
+- v1.4.0（2027-01-01）起 `ok_team_workshop/vendor/` 下的 `CustomCharLoader.py`、`TeamDetails.py`、
+  `TeamVariants.py`、`MacroKit.py`、`team_details_i18n.py`、`builtin_code_history.json` 取自
+  [wk321425/coco-ww](https://github.com/wk321425/coco-ww) v4.0.18（AGPL-3.0，作者乐山 / wk321425）；
+  `TeamDetails.py` 内联了宿主 ok-ww 没有的少量角色常量（四星名单/漂泊者形态/中文名），
+  `CustomCharLoader.py` 改为指向同目录 `MacroKit.py`，其余为原样或按许可证保留说明的适配。
