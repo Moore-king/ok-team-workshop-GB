@@ -60,16 +60,16 @@ class WorkshopDialogWidthTest(unittest.TestCase):
         dialog = self._dialog(self.WT.WorkshopDialog(codes, parent=self._parent()))
         dialog._fit()   # open() 先做的事：修复前这里会把面板宽度重置回 440
         self.assertEqual(dialog.panel.width(), 1100)
-        self.assertEqual(dialog.table.columnCount(), 7)
+        self.assertEqual(dialog.table.columnCount(), 8)
         dialog.open()
         self.assertEqual(dialog.panel.width(), 1100)
         self.assertGreaterEqual(dialog.panel.height(), 560)
 
     def test_other_dialogs_keep_their_own_widths(self):
         parent = self._parent()
-        export = self._dialog(self.WT.ExportTeamDialog("team", parent=parent))
+        export = self._dialog(self.WT.ExportTeamDialog(("Anna", "Linnai", "Mornye"), {}, parent))
         export._fit()
-        self.assertEqual(export.panel.width(), 520)
+        self.assertEqual(export.panel.width(), 720)
         manifest = {"name": "n", "description": "d", "author": "a", "version": "1.0.0"}
         info = self._dialog(self.WT.TeamInfoDialog(manifest, ["安娜"], parent=parent))
         info._fit()

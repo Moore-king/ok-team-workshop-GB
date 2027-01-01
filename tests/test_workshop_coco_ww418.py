@@ -192,78 +192,127 @@ class Coco418Test(unittest.TestCase):
     def test_export_dialog_collects_details(self):
         team = self.loader.normalize_team(("Anna", "Linnai", "Mornye"))
         parent = self._parent()
-        dialog = self.WT.ExportTeamDialog("Team_Anna", team, parent)
+        dialog = self.WT.ExportTeamDialog(team, {"name": "Team_Anna", "author": "tester", "version": "1.0.0"}, parent)
         self.addCleanup(dialog.deleteLater)
-        dialog.name_edit.setText("Team_Anna")
-        dialog.author_edit.setText("tester")
-        dialog.version_edit.setText("1.0.0")
-        dialog.description_edit.setPlainText("first line\nnote")
-        dialog.scene_checks["matrix"].setChecked(True)
-        dialog.scene_checks["tower"].setChecked(True)
-        style_index = dialog.style_combo.findData("advanced")
-        self.assertGreaterEqual(style_index, 0)
-        dialog.style_combo.setCurrentIndex(style_index)
-        row2 = dialog.member_rows[1]
-        row2["weapon"].setCurrentIndex(row2["weapon"].findData("signature"))
-        self.assertTrue(row2["refine"].isEnabled())
-        row3 = dialog.member_rows[2]
-        row3["weapon"].setCurrentIndex(row3["weapon"].findData("other"))
-        row3["weapon_name"].setText("奇幻变奏")
-        row3["refine"].setCurrentIndex(4)
+        dialog.scene_buttons["matrix"].setChecked(True)
+        dialog.scene_buttons["tower"].setChecked(True)
+        dialog.style_buttons["advanced"].setChecked(True)
+        dialog.any_slot_check.setChecked(True)
+        cards = {card.class_name: card for card in dialog.cards}
+        # 一张卡：专武 + 精炼 + 共效
+        row2 = cards["Linnai"]
+        row2.chain_combo.setCurrentIndex(row2.chain_combo.findData(2))
+        row2.weapon_combo.setCurrentIndex(row2.weapon_combo.findData("signature"))
+        row2.refine_combo.setCurrentIndex(row2.refine_combo.findData(3))
+        row2.er_combo.setEditText("130")
+        self.assertFalse(row2.refine_combo.isHidden())
+        self.assertTrue(row2.weapon_name_edit.isHidden())
+        # 另一张：其他武器 + 武器名 + 精炼 + 共效
+        row3 = cards["Mornye"]
+        row3.chain_combo.setCurrentIndex(row3.chain_combo.findData(1))
+        row3.weapon_combo.setCurrentIndex(row3.weapon_combo.findData("other"))
+        row3.weapon_name_edit.setText("奇幻变奏")
+        row3.refine_combo.setCurrentIndex(row3.refine_combo.findData(5))
+        row3.er_combo.setEditText("125")
+        self.assertFalse(row3.weapon_name_edit.isHidden())
+        row1 = cards["Anna"]
+        row1.chain_combo.setCurrentIndex(row1.chain_combo.findData(0))
+        row1.weapon_combo.setCurrentIndex(row1.weapon_combo.findData("any"))
+        row1.er_combo.setEditText("260")
+        dialog.notes_edit.setPlainText("first line\nnote")
         self.assertTrue(dialog.validate())
         values = dialog.values()
         details = values["details"]
+        self.assertEqual(values["name"], "Team_Anna")
+        self.assertEqual(values["author"], "tester")
         self.assertEqual(details["style"], "advanced")
         self.assertEqual(details["scenes"], ["matrix", "tower"])
         self.assertTrue(details["any_slot"])
-        self.assertEqual(details["members"][2]["weapon_name"], "奇幻变奏")
-        self.assertEqual(details["members"][2]["refine"], 5)
-        self.assertEqual(details["members"][1]["weapon"], "signature")
+        by_char = {m["char"]: m for m in details["members"]}
+        self.assertEqual(by_char["Linnai"]["weapon"], "signature")
+        self.assertEqual(by_char["Linnai"]["refine"], 3)
+        self.assertEqual(by_char["Linnai"]["er"], 130)
+        self.assertEqual(by_char["Mornye"]["weapon"], "other")
+        self.assertEqual(by_char["Mornye"]["weapon_name"], "奇幻变奏")
+        self.assertEqual(by_char["Mornye"]["refine"], 5)
+        self.assertEqual(by_char["Anna"]["chain"], 0)
         self.assertIn("first line", values["description"])
         self.assertIn("Rotation type: Advanced", values["description"])
-        # 整个正文在整页滚动区里，_fit 按窗口可用高度限高：弹窗不超出窗口，按钮留在屏幕内
+        # 整个正文在整页滚动区里，弹窗不超出窗口
         dialog._fit()
         self.assertIsNotNone(dialog._body_scroll)
         self.assertLessEqual(dialog.panel.height(), parent.height() - 48)
-        self.assertGreaterEqual(dialog.panel.height(), 240)
+        # 导出的配置卡片带头像（和上游导出窗口一样的卡片式）
+        self.assertTrue(all(card.head.pixmap() is not None for card in dialog.cards))
+        # 「通用」和具体场景不同时选；定位四选一
+        dialog.scene_buttons["general"].setChecked(True)
+        self.assertFalse(dialog.scene_buttons["matrix"].isChecked())
+        self.assertFalse(dialog.scene_buttons["tower"].isChecked())
+        dialog.style_buttons["wheelchair"].setChecked(True)
+        self.assertFalse(dialog.style_buttons["advanced"].isChecked())
 
-    def test_workshop_dialog_rotation_column(self):
+    def test_workshop_dialog_columns_and_filters(self):
         team = ["Anna", "Linnai", "Mornye"]
+        code_details = self.details.clean_details({
+            "scenes": ["matrix", "tower"], "style": "wheelchair", "any_slot": True,
+            "members": [
+                {"char": "Anna", "chain": 2, "weapon": "signature", "refine": 1, "er": 260},
+                {"char": "Linnai", "chain": 0, "weapon": "signature", "refine": 1, "er": 130},
+                {"char": "Mornye", "chain": 6, "weapon": "signature", "refine": 1, "er": 125},
+            ],
+            "notes": "desc line",
+        }, team, need_style=True)
+        display_members = [self.loader.get_english_char_name(name) for name in team]
         code = {
             "name": "T", "description": "desc line", "author": "a", "version": "1.0.0",
-            "members": team, "team": "Anna, Lynae, Mornye",
-            "style": "wheelchair", "scenes": ["matrix", "tower"],
+            "members": display_members, "team": ", ".join(display_members),
+            "style": "wheelchair", "scenes": ["matrix", "tower"], "details": code_details,
         }
-        other = {
-            "name": "U", "description": "other", "author": "b", "version": "1.0.0",
-            "members": team, "team": "Anna, Lynae, Mornye",
-            "style": "advanced", "scenes": ["wastes"],
+        old = {
+            "name": "Old", "description": "old desc", "author": "c", "version": "1.0.0",
+            "members": ["Baizhi", "ShoreKeeper", "Verina"], "team": "Baizhi, ShoreKeeper, Verina",
         }
-        dialog = self.WT.WorkshopDialog([code, other], parent=self._parent())
+        dialog = self.WT.WorkshopDialog([code, old], parent=self._parent())
         self.addCleanup(dialog.deleteLater)
-        self.assertEqual(dialog.table.columnCount(), 7)
-        self.assertEqual(dialog.table.item(0, 1).text(), self.WT.translate_ui("Easy"))
-        self.assertEqual(dialog.table.item(1, 1).text(), self.WT.translate_ui("Advanced"))
-        self.assertEqual(dialog.table.item(0, 2).text(), "desc line")
-        # 搜索「轮椅」/ wheelchair 都能筛到轮椅配置
+        WT = self.WT
+        # 上游 8 列: 队伍 / 场景 / 定位 / 描述 / 作者 / 版本 / 修改时间 / 操作
+        self.assertEqual(dialog.table.columnCount(), 8)
+        self.assertEqual(dialog.table.item(0, 1).text(),
+                         WT.translate_ui(WT.SCENE_TEXT["matrix"]) + "/" + WT.translate_ui(WT.SCENE_TEXT["tower"]))
+        self.assertEqual(dialog.table.item(0, 2).text(), WT.translate_ui(WT.STYLE_TEXT["wheelchair"]))
+        self.assertEqual(dialog.table.item(0, 3).text(), "desc line")
+        self.assertEqual(dialog.table.item(1, 1).text(), "—")
+        self.assertEqual(dialog.table.item(1, 2).text(), "—")
+        # 搜索：定位/场景词也能搜（「wheelchair」「轮椅」都认），无结果时空
         dialog.search_edit.setText("wheelchair")
         self.assertEqual(dialog.table.rowCount(), 1)
-        self.assertEqual(dialog.table.item(0, 2).text(), "desc line")
+        self.assertEqual(dialog.table.item(0, 3).text(), "desc line")
+        dialog.search_edit.setText("轮椅")
+        self.assertEqual(dialog.table.rowCount(), 1)
         dialog.search_edit.setText("nothing-like-this")
         self.assertEqual(dialog.table.rowCount(), 0)
         dialog.search_edit.setText("")
-        # 定位筛选、场景筛选
-        dialog.style_filter_combo.setCurrentIndex(dialog.style_filter_combo.findData("advanced"))
-        self.assertEqual(dialog.table.rowCount(), 1)
-        self.assertEqual(dialog.table.item(0, 1).text(), self.WT.translate_ui("Advanced"))
-        dialog.style_filter_combo.setCurrentIndex(0)
+        self.assertEqual(dialog.table.rowCount(), 2)
+        # 场景筛选（含「未标注」）
         dialog.scene_filter_combo.setCurrentIndex(dialog.scene_filter_combo.findData("matrix"))
         self.assertEqual(dialog.table.rowCount(), 1)
-        self.assertEqual(dialog.table.item(0, 1).text(), self.WT.translate_ui("Easy"))
+        self.assertEqual(dialog.table.item(0, 3).text(), "desc line")
         dialog.scene_filter_combo.setCurrentIndex(dialog.scene_filter_combo.findData("farm4c"))
         self.assertEqual(dialog.table.rowCount(), 0)
+        dialog.scene_filter_combo.setCurrentIndex(dialog.scene_filter_combo.findData(WT.WORKSHOP_UNTAGGED))
+        self.assertEqual(dialog.table.rowCount(), 1)
+        self.assertEqual(dialog.table.item(0, 3).text(), "old desc")
         dialog.scene_filter_combo.setCurrentIndex(0)
         self.assertEqual(dialog.table.rowCount(), 2)
+        # 只看当前队伍: 有这支队伍的工坊代码时默认勾上并只列它
+        same = self.WT.WorkshopDialog([code, old], parent=self._parent(), team=team)
+        self.addCleanup(same.deleteLater)
+        self.assertIsNotNone(same.team_only_check)
+        self.assertTrue(same.team_only_check.isChecked())
+        self.assertEqual(same.table.rowCount(), 1)
+        self.assertTrue(same.team_only_check.text().endswith("(1)"))
+        same.team_only_check.setChecked(False)
+        self.assertEqual(same.table.rowCount(), 2)
 
     def test_details_dialogs_are_capped_and_not_duplicated(self):
         team = ("Anna", "Linnai", "Mornye")
@@ -286,9 +335,7 @@ class Coco418Test(unittest.TestCase):
             self.addCleanup(dialog.deleteLater)
             dialog._fit()
             # 卡不再套内层小滚动框，整个正文都在整页滚动区里
-            self.assertIsNone(dialog.details_scroll)
             self.assertIsNotNone(dialog._body_scroll)
-            self.assertIsNotNone(dialog.details_card)
             self.assertIsNone(dialog.description_text)
             self.assertLessEqual(dialog.panel.height(), parent.height() - 48, dialog_cls.__name__)
         old_manifest = {"name": "Old", "description": "line\n" * 40, "author": "me",
@@ -336,7 +383,6 @@ class Coco418Test(unittest.TestCase):
         self.assertGreater(scroll.verticalScrollBar().maximum(), 0)
         scroll.verticalScrollBar().setValue(scroll.verticalScrollBar().maximum())
         self.app.processEvents()
-        self.assertIsNotNone(details_dialog.description_text)
         # 窗口再变矮：_fit 重新限高，仍然不越界
         parent.resize(1100, 480)
         self.app.processEvents()
@@ -364,7 +410,7 @@ class Coco418Test(unittest.TestCase):
         dialogs = [
             self.WT.ImportTeamDialog(manifest, "安娜, 莉奈, 莫宁", parent),
             self.WT.TeamInfoDialog(manifest, "安娜, 莉奈, 莫宁", parent),
-            self.WT.ExportTeamDialog("Team_Anna", team, parent),
+            self.WT.ExportTeamDialog(team, {"name": "Team_Anna"}, parent),
         ]
         for dialog in dialogs:
             self.addCleanup(dialog.deleteLater)
