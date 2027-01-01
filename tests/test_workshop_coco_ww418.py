@@ -546,5 +546,35 @@ class Coco418Test(unittest.TestCase):
         self.addCleanup(dialog2.deleteLater)
         self.assertEqual(dialog2.table.item(0, 0).toolTip(), "旧说明文字")
 
+    def test_char_feature_images_and_head_fallback(self):
+        from unittest import mock
+        WT = self.WT
+        base = Path("assets")
+        # 上游 51 张特性参考图已放到宿主 assets/images（coco_annotations.json 引用的都在）
+        self.assertEqual(len(list((base / "images").glob("*.png"))), 51)
+        tab = WT.CharacterCodeTab()
+        self.addCleanup(tab.deleteLater)
+        self.assertTrue(tab.char_feature_index)
+        self.assertIn("Augusta", tab.char_feature_index)
+        feature = tab._get_char_feature_image("Augusta")
+        self.assertIsNotNone(feature)
+        self.assertFalse(feature.isNull())
+        # 头像兜底：assets/char_heads/Anna.png 存在 → 52px 头像
+        head = tab._get_char_head_image("Anna")
+        self.assertIsNotNone(head)
+        self.assertFalse(head.isNull())
+        self.assertGreaterEqual(head.width(), 52)
+        # _update_char_image 优先头像：没有特性参考图标签也能显示头像
+        tab.show_char_feature_image = True
+        tab.current_char_cls = "Anna"
+        tab.char_label_by_cls = {}
+        tab._update_char_image()
+        self.assertFalse(tab.char_image_label.pixmap().isNull())
+        # 既没头像也没特性图时不显示（不抛异常）
+        tab.current_char_cls = "NoSuchChar"
+        with mock.patch.object(tab, "_get_char_feature_image", return_value=None):
+            tab._update_char_image()
+        self.assertTrue(tab.char_image_label.pixmap().isNull())
+
 if __name__ == "__main__":
     unittest.main()
