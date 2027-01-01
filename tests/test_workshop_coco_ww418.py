@@ -220,6 +220,10 @@ class Coco418Test(unittest.TestCase):
         self.assertEqual(details["members"][1]["weapon"], "signature")
         self.assertIn("first line", values["description"])
         self.assertIn("Rotation type: Advanced", values["description"])
+        # 导出对话框内容在滚动区里（上限 620），小窗口也不至于把按钮顶出屏幕
+        dialog._fit()
+        self.assertLessEqual(dialog.scroll.maximumHeight(), 620)
+        self.assertLessEqual(dialog.panel.height(), 760)
 
     def test_workshop_dialog_rotation_column(self):
         team = ["Anna", "Linnai", "Mornye"]
@@ -228,16 +232,67 @@ class Coco418Test(unittest.TestCase):
             "members": team, "team": "Anna, Lynae, Mornye",
             "style": "wheelchair", "scenes": ["matrix", "tower"],
         }
-        dialog = self.WT.WorkshopDialog([code], parent=self._parent())
+        other = {
+            "name": "U", "description": "other", "author": "b", "version": "1.0.0",
+            "members": team, "team": "Anna, Lynae, Mornye",
+            "style": "advanced", "scenes": ["wastes"],
+        }
+        dialog = self.WT.WorkshopDialog([code, other], parent=self._parent())
         self.addCleanup(dialog.deleteLater)
         self.assertEqual(dialog.table.columnCount(), 7)
         self.assertEqual(dialog.table.item(0, 1).text(), self.WT.translate_ui("Easy"))
+        self.assertEqual(dialog.table.item(1, 1).text(), self.WT.translate_ui("Advanced"))
         self.assertEqual(dialog.table.item(0, 2).text(), "desc line")
-        # 搜索「轮椅」或 wheelchair 都能筛到这份配置
+        # 搜索「轮椅」/ wheelchair 都能筛到轮椅配置
         dialog.search_edit.setText("wheelchair")
         self.assertEqual(dialog.table.rowCount(), 1)
+        self.assertEqual(dialog.table.item(0, 2).text(), "desc line")
         dialog.search_edit.setText("nothing-like-this")
         self.assertEqual(dialog.table.rowCount(), 0)
+        dialog.search_edit.setText("")
+        # 定位筛选、场景筛选
+        dialog.style_filter_combo.setCurrentIndex(dialog.style_filter_combo.findData("advanced"))
+        self.assertEqual(dialog.table.rowCount(), 1)
+        self.assertEqual(dialog.table.item(0, 1).text(), self.WT.translate_ui("Advanced"))
+        dialog.style_filter_combo.setCurrentIndex(0)
+        dialog.scene_filter_combo.setCurrentIndex(dialog.scene_filter_combo.findData("matrix"))
+        self.assertEqual(dialog.table.rowCount(), 1)
+        self.assertEqual(dialog.table.item(0, 1).text(), self.WT.translate_ui("Easy"))
+        dialog.scene_filter_combo.setCurrentIndex(dialog.scene_filter_combo.findData("farm4c"))
+        self.assertEqual(dialog.table.rowCount(), 0)
+        dialog.scene_filter_combo.setCurrentIndex(0)
+        self.assertEqual(dialog.table.rowCount(), 2)
+
+    def test_details_dialogs_are_capped_and_not_duplicated(self):
+        team = ("Anna", "Linnai", "Mornye")
+        notes = "第一行介绍\n" + "很长的说明文字，测试滚动。" * 30
+        details = self.details.clean_details({
+            "scenes": ["matrix"], "style": "wheelchair", "any_slot": True,
+            "members": [
+                {"char": "Anna", "chain": 2, "weapon": "signature", "refine": 1, "er": 260},
+                {"char": "Linnai", "chain": 0, "weapon": "signature", "refine": 1, "er": 130},
+                {"char": "Mornye", "chain": 6, "weapon": "signature", "refine": 1, "er": 125},
+            ],
+            "notes": notes,
+        }, team, need_style=True)
+        description = self.details.compose_description(details, lambda text: text, lambda member: member["char"])
+        manifest = {"name": "T", "description": description, "author": "me", "version": "1.0.0",
+                    "team": "Anna, Lynae, Mornye", "details": details}
+        parent = self._parent()
+        for dialog_cls in (self.WT.ImportTeamDialog, self.WT.TeamInfoDialog):
+            dialog = dialog_cls(manifest, "安娜, 莉奈, 莫宁", parent)
+            self.addCleanup(dialog.deleteLater)
+            dialog._fit()
+            self.assertLessEqual(dialog.details_scroll.maximumHeight(), 230)
+            self.assertIsNone(dialog.description_text)
+            self.assertLessEqual(dialog.panel.height(), 660, dialog_cls.__name__)
+        old_manifest = {"name": "Old", "description": "line\n" * 40, "author": "me",
+                        "version": "1.0.0", "team": "Anna, Lynae, Mornye"}
+        old_dialog = self.WT.ImportTeamDialog(old_manifest, "x", parent)
+        self.addCleanup(old_dialog.deleteLater)
+        old_dialog._fit()
+        self.assertIsNotNone(old_dialog.description_text)
+        self.assertLessEqual(old_dialog.panel.height(), 660)
 
 
 if __name__ == "__main__":
