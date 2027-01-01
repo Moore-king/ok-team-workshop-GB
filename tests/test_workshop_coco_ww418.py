@@ -191,7 +191,8 @@ class Coco418Test(unittest.TestCase):
 
     def test_export_dialog_collects_details(self):
         team = self.loader.normalize_team(("Anna", "Linnai", "Mornye"))
-        dialog = self.WT.ExportTeamDialog("Team_Anna", team, self._parent())
+        parent = self._parent()
+        dialog = self.WT.ExportTeamDialog("Team_Anna", team, parent)
         self.addCleanup(dialog.deleteLater)
         dialog.name_edit.setText("Team_Anna")
         dialog.author_edit.setText("tester")
@@ -220,10 +221,11 @@ class Coco418Test(unittest.TestCase):
         self.assertEqual(details["members"][1]["weapon"], "signature")
         self.assertIn("first line", values["description"])
         self.assertIn("Rotation type: Advanced", values["description"])
-        # 导出对话框内容在滚动区里（上限 620），小窗口也不至于把按钮顶出屏幕
+        # 整个正文在整页滚动区里，_fit 按窗口可用高度限高：弹窗不超出窗口，按钮留在屏幕内
         dialog._fit()
-        self.assertLessEqual(dialog.scroll.maximumHeight(), 620)
-        self.assertLessEqual(dialog.panel.height(), 760)
+        self.assertIsNotNone(dialog._body_scroll)
+        self.assertLessEqual(dialog.panel.height(), parent.height() - 48)
+        self.assertGreaterEqual(dialog.panel.height(), 240)
 
     def test_workshop_dialog_rotation_column(self):
         team = ["Anna", "Linnai", "Mornye"]
@@ -283,16 +285,93 @@ class Coco418Test(unittest.TestCase):
             dialog = dialog_cls(manifest, "安娜, 莉奈, 莫宁", parent)
             self.addCleanup(dialog.deleteLater)
             dialog._fit()
-            self.assertLessEqual(dialog.details_scroll.maximumHeight(), 230)
+            # 卡不再套内层小滚动框，整个正文都在整页滚动区里
+            self.assertIsNone(dialog.details_scroll)
+            self.assertIsNotNone(dialog._body_scroll)
+            self.assertIsNotNone(dialog.details_card)
             self.assertIsNone(dialog.description_text)
-            self.assertLessEqual(dialog.panel.height(), 660, dialog_cls.__name__)
+            self.assertLessEqual(dialog.panel.height(), parent.height() - 48, dialog_cls.__name__)
         old_manifest = {"name": "Old", "description": "line\n" * 40, "author": "me",
                         "version": "1.0.0", "team": "Anna, Lynae, Mornye"}
         old_dialog = self.WT.ImportTeamDialog(old_manifest, "x", parent)
         self.addCleanup(old_dialog.deleteLater)
         old_dialog._fit()
         self.assertIsNotNone(old_dialog.description_text)
-        self.assertLessEqual(old_dialog.panel.height(), 660)
+        self.assertLessEqual(old_dialog.panel.height(), parent.height() - 48)
+
+    def test_details_dialog_is_scrollable_and_fits_small_window(self):
+        """双击工坊行的「配置详情」：内容再长、窗口再矮，弹窗也在屏幕内且能滚到底。"""
+        team = ("Anna", "Linnai", "Mornye")
+        notes = "第一行介绍\n" + "很长的说明文字，测试滚动。" * 60
+        details = self.details.clean_details({
+            "scenes": ["matrix"], "style": "wheelchair", "any_slot": True,
+            "members": [
+                {"char": "Anna", "chain": 2, "weapon": "signature", "refine": 1, "er": 260},
+                {"char": "Linnai", "chain": 0, "weapon": "signature", "refine": 1, "er": 130},
+                {"char": "Mornye", "chain": 6, "weapon": "signature", "refine": 1, "er": 125},
+            ],
+            "notes": notes,
+        }, team, need_style=True)
+        code = {
+            "name": "很长的配置", "description": notes, "author": "me", "version": "1.0.0",
+            "members": list(team), "team": "Anna, Lynae, Mornye", "details": details,
+        }
+        parent = self._parent()
+        parent.resize(1100, 620)
+        dialog = self.WT.WorkshopDialog([code], parent=parent)
+        self.addCleanup(dialog.deleteLater)
+        details_dialog = dialog._build_details_dialog(code, parent)
+        self.addCleanup(details_dialog.deleteLater)
+        details_dialog._fit()
+        details_dialog.show()
+        self.app.processEvents()
+        scroll = details_dialog._body_scroll
+        self.assertIsNotNone(scroll)
+        # 面板整体在窗口内（上下各留 24px 边距），底部按钮可点
+        panel = details_dialog.panel
+        self.assertGreaterEqual(panel.y(), 24)
+        self.assertLessEqual(panel.y() + panel.height(), parent.height() - 24 + 1)
+        self.assertLessEqual(panel.height(), parent.height() - 48)
+        # 正文比视口高 → 有滚动条，能滚到最底部看到「描述」框
+        self.assertGreater(scroll.verticalScrollBar().maximum(), 0)
+        scroll.verticalScrollBar().setValue(scroll.verticalScrollBar().maximum())
+        self.app.processEvents()
+        self.assertIsNotNone(details_dialog.description_text)
+        # 窗口再变矮：_fit 重新限高，仍然不越界
+        parent.resize(1100, 480)
+        self.app.processEvents()
+        details_dialog._fit()
+        self.assertLessEqual(panel.height(), parent.height() - 48)
+        self.assertGreaterEqual(panel.y(), 24)
+        self.assertLessEqual(panel.y() + panel.height(), parent.height() - 24 + 1)
+
+    def test_all_workshop_dialogs_fit_window(self):
+        """各类内容弹窗在 1280x720 小窗口下不超出窗口（不会再出现截断）。"""
+        parent = self._parent()
+        parent.resize(1280, 720)
+        team = ("Anna", "Linnai", "Mornye")
+        long_details = self.details.clean_details({
+            "scenes": ["matrix"], "style": "advanced", "any_slot": True,
+            "members": [
+                {"char": "Anna", "chain": 0, "weapon": "any", "refine": 1},
+                {"char": "Linnai", "chain": 2, "weapon": "signature", "refine": 1},
+                {"char": "Mornye", "chain": 0, "weapon": "other", "refine": 5, "weapon_name": "奇幻变奏"},
+            ],
+            "notes": "说明" * 200,
+        }, team, need_style=True)
+        manifest = {"name": "T", "description": "说明" * 200, "author": "me", "version": "1.0.0",
+                    "team": "Anna, Lynae, Mornye", "details": long_details}
+        dialogs = [
+            self.WT.ImportTeamDialog(manifest, "安娜, 莉奈, 莫宁", parent),
+            self.WT.TeamInfoDialog(manifest, "安娜, 莉奈, 莫宁", parent),
+            self.WT.ExportTeamDialog("Team_Anna", team, parent),
+        ]
+        for dialog in dialogs:
+            self.addCleanup(dialog.deleteLater)
+            dialog._fit()
+            self.assertLessEqual(dialog.panel.height(), parent.height() - 48, type(dialog).__name__)
+            self.assertLessEqual(dialog.panel.y() + dialog.panel.height(), parent.height() - 24 + 1,
+                                 type(dialog).__name__)
 
 
 if __name__ == "__main__":
