@@ -42,6 +42,12 @@ OK-WW / OKWW-GB 的**队伍工坊插件**（社区配队浏览 / 一键导入 / 
 `CharacterCodeTab.py`（经 Ryshcyn/ok-team-workshop），合并改造的说明见 NOTICE.md。
 社区配队内容由各自作者维护。
 
+## 相对原版 coco-ww 的改动记录
+
+本插件界面/数据模型对照上游 `coco-ww`（v4.0.18）的 `src/gui/CharacterCodeTab.py` 与 `src/char/*` 对齐；
+相对原版做了哪些插件化/GB 适配改动、`vendor/` 与上游的逐文件差异，见
+[docs/对上游coco-ww的改动总账.md](docs/对上游coco-ww的改动总账.md)。
+
 ## 与 OKWW-GB / ok_coco_battle 的配合
 
 - 队伍数据目录与 ok_coco_battle 插件共用（`configs/custom_teams*`）：工坊负责浏览/导入导出/
